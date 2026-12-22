@@ -548,7 +548,7 @@ export default function Resume() {
             <h3 className="section-subtitle">Experience</h3>
             <div className="experience-list">
               <div className="experience-item">
-                <div className="exp-date">25 Mar 2025 — 25 Jun 2025</div>
+                <div className="exp-date">25 Mar 2026 — 25 Jun 2026</div>
                 <div className="exp-details">
                   <h4 className="exp-role">Web Developer</h4>
                   <p className="exp-company">Zaalima Development Pvt. Ltd.</p>
