@@ -20,47 +20,17 @@ export default function GitHubActivity() {
 
     async function getLatestCommit() {
       try {
-        // Fetched directly from the browser to bypass Next.js server caching
-        const res = await fetch(
-          "https://api.github.com/users/swayampurwar/events/public",
-          {
-            cache: "no-store", 
-            headers: {
-              Accept: "application/vnd.github.v3+json",
-              // We remove the GITHUB_TOKEN here because exposing it to the client is unsafe.
-              // Public events allow 60 requests/hour per IP, which is plenty for site visitors!
-            },
-          }
-        );
+        const res = await fetch("/api/github/activity");
 
         if (!res.ok) {
     throw new Error(`GitHub API responded with status: ${res.status}`);
   }
 
-        const events = await res.json();
-        if (!Array.isArray(events)) return;
-
-        const pushEvent = events.find((event: any) => event.type === "PushEvent");
-        if (!pushEvent) return;
-
-        const repoName = pushEvent.repo.name;
-        const commitMessage = pushEvent.payload?.commits?.[0]?.message || "Pushed updates to repository";
-        const commitSha = pushEvent.payload?.commits?.[0]?.sha || pushEvent.payload?.head || "";
-        const shortSha = commitSha ? commitSha.substring(0, 7) : "";
-        
-        const branch = pushEvent.payload?.ref?.replace("refs/heads/", "") || "main";
-        const commitCount = pushEvent.payload?.size || 1;
+        const payload = (await res.json()) as { activity: typeof commit };
+        if (!payload.activity) return;
 
         if (isMounted) {
-          setCommit({
-            repo: repoName,
-            message: commitMessage,
-            url: commitSha ? `https://github.com/${repoName}/commit/${commitSha}` : `https://github.com/${repoName}`,
-            date: pushEvent.created_at,
-            branch: branch,
-            shortSha: shortSha,
-            commitCount: commitCount
-          });
+          setCommit(payload.activity);
         }
       } catch (error) {
         console.error("Failed to fetch GitHub activity:", error);
@@ -71,8 +41,8 @@ export default function GitHubActivity() {
 
     getLatestCommit();
 
-    // LIVE POLLING: Checks for new commits every 60 seconds while the user is looking at your page
-    const intervalId = setInterval(getLatestCommit, 60000);
+    // Keep well below GitHub's unauthenticated 60-requests/hour limit per visitor IP.
+    const intervalId = setInterval(getLatestCommit, 5 * 60_000);
 
     return () => {
       isMounted = false;

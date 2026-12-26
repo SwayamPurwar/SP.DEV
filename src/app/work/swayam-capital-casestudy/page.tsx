@@ -36,7 +36,7 @@ export default function SwayamCapitalCaseStudy() {
   }, []);
 
   useLayoutEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       // 1. Hero Animations
       gsap.fromTo(
         ".cs-title",

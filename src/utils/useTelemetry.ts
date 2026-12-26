@@ -89,9 +89,6 @@ export function useTelemetry() {
     const controller = new AbortController();
     const os = getCleanOS();
 
-    // Set OS immediately so it never shows outdated states
-    setTelemetry((prev) => ({ ...prev, os }));
-
     const updateDistance = (lat: number, lon: number) => {
       const dist = calculateDistanceKm(lat, lon);
       const distLabel = dist < 10 ? "Local (< 10 km)" : `${dist.toLocaleString()} km`;
@@ -108,6 +105,7 @@ export function useTelemetry() {
 
     const fetchIPData = async () => {
       try {
+        setTelemetry((prev) => ({ ...prev, os }));
         // Clear any old session storage format
         sessionStorage.removeItem("telemetry_cache");
         sessionStorage.removeItem("telemetry_cache_v2");

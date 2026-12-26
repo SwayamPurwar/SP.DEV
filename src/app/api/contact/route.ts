@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
+import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
 
 interface ContactPayload {
   name: string;
@@ -7,48 +9,11 @@ interface ContactPayload {
   company?: string;
 }
 
-type RateLimitEntry = {
-  count: number;
-  resetAt: number;
-};
-
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 const submissionStore = new Map<string, RateLimitEntry>();
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function getClientIp(request: Request): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    return forwardedFor.split(",")[0].trim();
-  }
-
-  const realIp = request.headers.get("x-real-ip");
-  if (realIp) {
-    return realIp;
-  }
-
-  return "unknown";
-}
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const existing = submissionStore.get(ip);
-
-  if (!existing || existing.resetAt < now) {
-    submissionStore.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return false;
-  }
-
-  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return true;
-  }
-
-  existing.count += 1;
-  submissionStore.set(ip, existing);
-  return false;
-}
 
 function toSafeString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -103,10 +68,14 @@ async function sendViaResend(payload: ContactPayload): Promise<{ ok: boolean; st
   return { ok: response.ok, status: response.status };
 }
 
-export async function POST(request: Request) {
-  const ip = getClientIp(request);
+export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  }
 
-  if (isRateLimited(ip)) {
+  const ip = getTrustedClientIp(request);
+
+  if (await consumeRateLimit(submissionStore, "contact", ip, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)) {
     return NextResponse.json(
       { error: "Too many submissions. Please try again later." },
       { status: 429 }

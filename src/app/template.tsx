@@ -12,7 +12,7 @@ export default function Template({ children }: { children: React.ReactNode }) {
     // Prevent animation from triggering if we are just scrolling to a hash link (like #work)
     if (typeof window !== "undefined" && window.location.hash) return;
 
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       if (curtainRef.current) {
         // Ensure curtain starts fully covering the screen, then animates away to reveal the new page
         gsap.fromTo(

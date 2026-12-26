@@ -5,15 +5,10 @@ import { interactiveSelector } from "./constants";
 
 gsap.registerPlugin(ScrollTrigger);
 
-// Tell TypeScript that window.lenis exists
+// Keep the application's Lenis instance separate from Lenis's compatibility global.
 declare global {
   interface Window {
-    lenis: {
-      version?: string;
-      horizontal?: boolean;
-      snap?: boolean;
-      touch?: boolean;
-    };
+    __spDevLenis?: Lenis;
   }
 }
 
@@ -39,9 +34,7 @@ export function lockScroll() {
   window.addEventListener("touchmove", preventScroll, { passive: false });
   window.addEventListener("keydown", preventScroll, { passive: false });
 
-  if (window.lenis) {
-    (window as any).lenis.stop();
-  }
+  window.__spDevLenis?.stop();
 }
 
 export function unlockScroll() {
@@ -52,9 +45,7 @@ export function unlockScroll() {
   window.removeEventListener("touchmove", preventScroll);
   window.removeEventListener("keydown", preventScroll);
 
-  if (window.lenis) {
-    (window as any).lenis.start();
-  }
+  window.__spDevLenis?.start();
 }
 
 // ==========================================
@@ -64,7 +55,7 @@ export function initAnimations() {
   if (typeof window === "undefined") return;
 
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let lenis: any;
+  let lenis: Lenis | undefined;
   let tickerCallback: gsap.TickerCallback;
 
   // Set js-loaded class immediately since page.tsx handles the actual loader sequence
@@ -72,7 +63,7 @@ export function initAnimations() {
 
   // --- BUTTERY SMOOTH SCROLLING ---
   if (!prefersReducedMotion) {
-    lenis = new Lenis({
+    const smoothScroll = new Lenis({
       duration: 1.5,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       orientation: "vertical",
@@ -81,11 +72,12 @@ export function initAnimations() {
       infinite: false,
     });
 
-    window.lenis = lenis;
-    lenis.on("scroll", ScrollTrigger.update);
+    lenis = smoothScroll;
+    window.__spDevLenis = smoothScroll;
+    smoothScroll.on("scroll", ScrollTrigger.update);
 
     tickerCallback = (time: number) => {
-      lenis.raf(time * 1000);
+      smoothScroll.raf(time * 1000);
     };
 
     gsap.ticker.add(tickerCallback);
@@ -93,21 +85,31 @@ export function initAnimations() {
   }
 
   // --- ENHANCED MAGNETIC BUTTONS ---
+  let mouseFrame: number | null = null;
+  let latestMouseEvent: MouseEvent | null = null;
   const handleMouseMove = (e: MouseEvent) => {
-    const magnet = (e.target as HTMLElement).closest(interactiveSelector) as HTMLElement;
+    latestMouseEvent = e;
+    if (mouseFrame !== null) return;
+    mouseFrame = requestAnimationFrame(() => {
+      mouseFrame = null;
+      const event = latestMouseEvent;
+      if (!event) return;
+    const magnet = (event.target as HTMLElement).closest(interactiveSelector) as HTMLElement;
     if (magnet) {
       const strength = parseInt(magnet.getAttribute("data-strength") || "40", 10);
       const bounding = magnet.getBoundingClientRect();
-      const newX = (e.clientX - bounding.left) / magnet.offsetWidth - 0.5;
-      const newY = (e.clientY - bounding.top) / magnet.offsetHeight - 0.5;
+      const newX = (event.clientX - bounding.left) / magnet.offsetWidth - 0.5;
+      const newY = (event.clientY - bounding.top) / magnet.offsetHeight - 0.5;
 
       gsap.to(magnet, {
         duration: 0.6,
         x: newX * strength,
         y: newY * strength,
         ease: "power3.out",
+        overwrite: "auto",
       });
     }
+    });
   };
 
   const handleMouseOut = (e: MouseEvent) => {
@@ -131,12 +133,13 @@ export function initAnimations() {
   return () => {
     if (lenis) {
       lenis.destroy(); 
-      delete (window as any).lenis; 
+      delete window.__spDevLenis;
       if (tickerCallback) gsap.ticker.remove(tickerCallback); 
     }
     if (!prefersReducedMotion) {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseout", handleMouseOut);
     }
+    if (mouseFrame !== null) cancelAnimationFrame(mouseFrame);
   };
 }

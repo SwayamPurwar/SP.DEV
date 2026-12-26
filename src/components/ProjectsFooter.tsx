@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import gsap from "gsap";
 
 const ALL_PROJECTS = [

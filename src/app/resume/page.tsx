@@ -59,6 +59,72 @@ function calculateDistanceKm(userLat: number, userLon: number): number {
   return Math.round(R * c);
 }
 
+type GeoData = {
+  city?: string;
+  ip?: string;
+  latitude?: string | number;
+  longitude?: string | number;
+  error?: boolean;
+};
+
+type DeviceDetails = {
+  type: string;
+  browser: string;
+  display: string;
+  viewport: string;
+  pixelRatio: string;
+  input: string;
+  colorMode: string;
+  cores: string;
+  locale: string;
+  timeZone: string;
+  connection: string;
+};
+
+function getDeviceDetails(): DeviceDetails {
+  const ua = navigator.userAgent;
+  const browserMatch =
+    ua.match(/Edg\/([\d.]+)/) ??
+    ua.match(/OPR\/([\d.]+)/) ??
+    ua.match(/Chrome\/([\d.]+)/) ??
+    ua.match(/Firefox\/([\d.]+)/) ??
+    ua.match(/Version\/([\d.]+).*Safari/);
+  const browserNames: Record<string, string> = {
+    Edg: "Edge",
+    OPR: "Opera",
+    Chrome: "Chrome",
+    Firefox: "Firefox",
+    Version: "Safari",
+  };
+  const browserToken = browserMatch?.[0].split("/")[0] ?? "Unknown";
+  const browser = `${browserNames[browserToken] ?? "Browser"} ${browserMatch?.[1]?.split(".")[0] ?? ""}`.trim();
+  const deviceType = /iPad|Tablet/i.test(ua)
+    ? "Tablet"
+    : /Mobi|Android|iPhone|iPod/i.test(ua)
+      ? "Mobile"
+      : "Desktop";
+  const network = navigator as Navigator & {
+    connection?: { effectiveType?: string; downlink?: number };
+  };
+  const connection = network.connection?.effectiveType
+    ? `${network.connection.effectiveType}${network.connection.downlink ? ` • ${network.connection.downlink} Mbps` : ""}`
+    : "Unavailable";
+
+  return {
+    type: deviceType,
+    browser,
+    display: `${window.screen.width}×${window.screen.height}`,
+    viewport: `${window.innerWidth}×${window.innerHeight}`,
+    pixelRatio: `${window.devicePixelRatio}×`,
+    input: navigator.maxTouchPoints > 0 ? `Touch (${navigator.maxTouchPoints})` : "Pointer",
+    colorMode: window.matchMedia("(prefers-color-scheme: dark)").matches ? "Dark" : "Light",
+    cores: navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} logical` : "Unavailable",
+    locale: navigator.language,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Unknown",
+    connection,
+  };
+}
+
 export default function Resume() {
   const [clientCity, setClientCity] = useState("Scanning...");
   const [clientIp, setClientIp] = useState("***.***.*.*");
@@ -67,6 +133,9 @@ export default function Resume() {
   const [distance, setDistance] = useState("Calculating...");
   const [ping, setPing] = useState("0 ms");
   const [os, setOs] = useState("macOS");
+  const [device, setDevice] = useState<DeviceDetails | null>(null);
+  const [locationStatus, setLocationStatus] = useState("Approximate location");
+  const [isDeviceDetailsOpen, setIsDeviceDetailsOpen] = useState(false);
 
   // Mouse tracking for card glow
   useEffect(() => {
@@ -94,7 +163,6 @@ export default function Resume() {
   useEffect(() => {
     let isMounted = true;
     const detectedOS = getAccurateOS();
-    setOs(detectedOS);
 
     const isLocal =
       window.location.hostname === "localhost" ||
@@ -103,13 +171,15 @@ export default function Resume() {
 
     const fetchGeoData = async () => {
       try {
+        setOs(detectedOS);
+        setDevice(getDeviceDetails());
         // Fallback-friendly IP geolocation
-        let res = await fetch("https://ipapi.co/json/");
-        let data: any = res.ok ? await res.json() : null;
+        const res = await fetch("https://ipapi.co/json/");
+        let data: GeoData | null = res.ok ? (await res.json() as GeoData) : null;
 
         if (!data || data.error || !data.latitude) {
           const fallback = await fetch("https://ipwho.is/");
-          data = await fallback.json();
+          data = await fallback.json() as GeoData;
         }
 
         if (!isMounted) return;
@@ -124,8 +194,8 @@ export default function Resume() {
             : "Hidden"
         );
 
-        const lat = parseFloat(data.latitude);
-        const lon = parseFloat(data.longitude);
+        const lat = Number(data.latitude);
+        const lon = Number(data.longitude);
 
         if (!isNaN(lat) && !isNaN(lon)) {
           const dist = calculateDistanceKm(lat, lon);
@@ -186,6 +256,25 @@ export default function Resume() {
     };
   }, []);
 
+  const sharePreciseLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationStatus("Location is unavailable in this browser");
+      return;
+    }
+
+    setLocationStatus("Requesting permission…");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const exactDistance = calculateDistanceKm(coords.latitude, coords.longitude);
+        setDistance(`${exactDistance.toLocaleString()} km`);
+        setPing(`${Math.max(5, Math.round(exactDistance / 500 + 12))} ms`);
+        setLocationStatus(`Precise distance • ±${Math.round(coords.accuracy)} m`);
+      },
+      () => setLocationStatus("Precise location not shared"),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 }
+    );
+  };
+
   return (
     <div className="resume-page">
       <div className="noise-bg"></div>
@@ -214,6 +303,25 @@ export default function Resume() {
                 <span className="status-text">Available</span>
               </div>
             </div>
+
+            {isDeviceDetailsOpen ? (
+              <aside className="build-signal" aria-label="Current build signal">
+                <div className="build-signal-top">
+                  <div>
+                    <span className="build-signal-label">Live build signal</span>
+                    <p>Designing performance-first web experiences and AI-powered products.</p>
+                  </div>
+                  <div className="build-signal-core" aria-hidden="true">
+                    <span></span><span></span><span></span><i></i>
+                  </div>
+                </div>
+                <div className="build-signal-tags">
+                  <span>React / Next.js</span>
+                  <span>RAG systems</span>
+                  <span>Available</span>
+                </div>
+              </aside>
+            ) : null}
 
             <div className="profile-content">
               <div>
@@ -309,6 +417,32 @@ export default function Resume() {
                 <span className="stat-label">Dist</span>
                 <span className="stat-value">{distance}</span>
               </div>
+              <div className="stat-row">
+                <span className="stat-label">Location</span>
+                <span className="stat-value">{locationStatus}</span>
+              </div>
+              <button type="button" className="telemetry-location-button" onClick={sharePreciseLocation}>
+                Share precise location
+              </button>
+              <details
+                className="telemetry-device-details"
+                onToggle={(event) => setIsDeviceDetailsOpen(event.currentTarget.open)}
+              >
+                <summary>Device details</summary>
+                <div className="telemetry-device-grid">
+                  <span>Device <strong>{device?.type ?? "Scanning…"}</strong></span>
+                  <span>Browser <strong>{device?.browser ?? "Scanning…"}</strong></span>
+                  <span>Display <strong>{device?.display ?? "Scanning…"}</strong></span>
+                  <span>Viewport <strong>{device?.viewport ?? "Scanning…"}</strong></span>
+                  <span>Pixel ratio <strong>{device?.pixelRatio ?? "Scanning…"}</strong></span>
+                  <span>Input <strong>{device?.input ?? "Scanning…"}</strong></span>
+                  <span>Color mode <strong>{device?.colorMode ?? "Scanning…"}</strong></span>
+                  <span>CPU <strong>{device?.cores ?? "Scanning…"}</strong></span>
+                  <span>Network <strong>{device?.connection ?? "Scanning…"}</strong></span>
+                  <span>Locale <strong>{device?.locale ?? "Scanning…"}</strong></span>
+                  <span>Zone <strong>{device?.timeZone ?? "Scanning…"}</strong></span>
+                </div>
+              </details>
               <div className="stat-row no-border">
                 <span className="stat-label">Ping</span>
                 <span className="stat-value">{ping}</span>

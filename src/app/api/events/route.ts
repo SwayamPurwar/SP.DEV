@@ -1,57 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerDatabase } from "@/utils/firebase-server";
+import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
+import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
 
 type EventProps = Record<string, string | number | boolean>;
 
-type EventEntry = {
-  count: number;
-  resetAt: number;
-};
-
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
-const eventStore = new Map<string, EventEntry>();
-
-function getClientIp(request: NextRequest): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    return forwardedFor.split(",")[0].trim();
-  }
-
-  const realIp = request.headers.get("x-real-ip");
-  if (realIp) {
-    return realIp;
-  }
-
-  return "unknown";
-}
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const existing = eventStore.get(ip);
-
-  if (!existing || existing.resetAt < now) {
-    eventStore.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return false;
-  }
-
-  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return true;
-  }
-
-  existing.count += 1;
-  eventStore.set(ip, existing);
-  return false;
-}
+const eventStore = new Map<string, RateLimitEntry>();
 
 function isValidEventName(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&
     value.length <= 80 &&
-    /^[a-zA-Z0-9:_-]+$/.test(value)
+    ALLOWED_EVENT_NAMES.has(value)
   );
 }
+
+const ALLOWED_EVENT_NAMES = new Set([
+  "project_click",
+  "work_project_click",
+  "work_filter_select",
+  "resume_cta_click",
+  "work_hub_cta_click",
+  "about_cta_click",
+  "contact_submit_attempt",
+  "contact_submit_success",
+  "contact_submit_failure",
+]);
 
 function toValidProps(value: unknown): EventProps {
   if (!value || typeof value !== "object") {
@@ -98,9 +75,13 @@ function getPathFromReferer(referer: string | null): string {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = getClientIp(request);
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  }
 
-  if (isRateLimited(ip)) {
+  const ip = getTrustedClientIp(request);
+
+  if (await consumeRateLimit(eventStore, "events", ip, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)) {
     return NextResponse.json({ error: "Too many events" }, { status: 429 });
   }
 

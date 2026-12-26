@@ -49,7 +49,7 @@ export default function RepoSagePrimeAiSaasCaseStudy() {
   }, []);
 
   useLayoutEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       // Entry Animations
       gsap.fromTo(".cs-top-back", { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 1, ease: "power3.out", delay: 0.2 });
       

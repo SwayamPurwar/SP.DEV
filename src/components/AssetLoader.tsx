@@ -51,7 +51,7 @@ export default function AssetLoader() {
 
       timeline.to(".loader-text", {
         opacity: 1,
-        duration: 0.2,
+        duration: 0.35,
         ease: "power2.out",
       });
 
@@ -59,8 +59,8 @@ export default function AssetLoader() {
         counter,
         {
           value: 100,
-          duration: 0.6,
-          ease: "power2.out",
+          duration: 1.8,
+          ease: "power2.inOut",
           onUpdate: () => {
             if (counterRef.current) {
               counterRef.current.textContent = String(
@@ -72,18 +72,20 @@ export default function AssetLoader() {
         0
       );
 
+      timeline.to({}, { duration: 0.45 });
+
       timeline.to(
         ".loader-text, .loader-meta",
         {
           opacity: 0,
-          duration: 0.15,
+          duration: 0.25,
         },
-        "-=0.1"
+        "-=0.05"
       );
 
       timeline.to(container, {
         yPercent: -100,
-        duration: 0.35,
+        duration: 0.7,
         ease: "power3.inOut",
       });
 
@@ -128,7 +130,7 @@ export default function AssetLoader() {
       className="preloader-container"
       role="status"
       aria-label="Portfolio introduction"
-      style={{ zIndex: 9999 }}
+      style={{ zIndex: 1_000_000 }}
     >
       <div className="loader-content">
         <div className="counter-wrap">

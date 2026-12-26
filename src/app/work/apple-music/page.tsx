@@ -14,7 +14,7 @@ export default function AppleMusic() {
 
   useEffect(() => {
     // Wrap all GSAP code in a context for easy React cleanup
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       // Entrance Animations
       gsap.fromTo(
         ".p-title",

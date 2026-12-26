@@ -25,7 +25,7 @@ export default function Success() {
 
     // If they are authorized, clear the token so they can't just refresh the page
     sessionStorage.removeItem("contactSubmitted");
-    setIsAuthorized(true);
+    const authorizationFrame = requestAnimationFrame(() => setIsAuthorized(true));
     // ----------------------
 
     // Only run animations if authorized
@@ -36,6 +36,7 @@ export default function Success() {
         { y: 0, opacity: 1, duration: 1, stagger: 0.2, ease: "power3.out" }
       );
     }
+    return () => cancelAnimationFrame(authorizationFrame);
   }, [router]);
 
   // 2. COUNTDOWN LOGIC

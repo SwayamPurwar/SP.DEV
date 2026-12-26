@@ -26,9 +26,14 @@ export default function Home() {
   // Safe window check for Next.js SSR
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   useEffect(() => {
-    setPrefersReducedMotion(
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    );
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updatePreference = () => setPrefersReducedMotion(mediaQuery.matches);
+    const frame = requestAnimationFrame(updatePreference);
+    mediaQuery.addEventListener("change", updatePreference);
+    return () => {
+      cancelAnimationFrame(frame);
+      mediaQuery.removeEventListener("change", updatePreference);
+    };
   }, []);
 
   const pathname = usePathname();
@@ -69,22 +74,7 @@ export default function Home() {
   // High-performance GSAP trackers for the preview image
   const xTo = useRef<gsap.QuickToFunc | null>(null);
   const yTo = useRef<gsap.QuickToFunc | null>(null);
-  const lastX = useRef(0);
-
-  // Preload Project Hover Images
-  useEffect(() => {
-    const imagesToPreload = [
-      "/assets/images/project/apple-music-preview.webp",
-      "/assets/images/project/instagram-preview.webp",
-      "/assets/images/project/swayam-capital-preview.webp",
-      "/assets/images/project/reposage-prime-preview.webp",
-    ];
-
-    imagesToPreload.forEach((src) => {
-      const img = new window.Image();
-      img.src = src;
-    });
-  }, []);
+  const pointerFrame = useRef<number | null>(null);
 
   // Smooth scroll to hash anchor on load
   useEffect(() => {
@@ -108,12 +98,7 @@ export default function Home() {
 
     const handleScroll = () => {
       if (previewRef.current) {
-        gsap.to(previewRef.current, { 
-          opacity: 0, 
-          scale: 0.7, 
-          duration: 0.2, 
-          overwrite: "auto" 
-        });
+        gsap.set(previewRef.current, { opacity: 0, scale: 0.7 });
       }
 
       clearTimeout(scrollTimeout);
@@ -199,26 +184,26 @@ export default function Home() {
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (typeof window !== "undefined" && window.matchMedia("(hover: none)").matches) return;
-
-    if (xTo.current && yTo.current) {
-      xTo.current(e.clientX);
-      yTo.current(e.clientY - 20);
-    }
-
-    lastX.current = e.clientX;
-
-    if (!prefersReducedMotion) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-
-      const inner = e.currentTarget.querySelector(".project") as HTMLElement;
-      if (inner) {
-        inner.style.setProperty("--mouse-x", `${(x / rect.width) * 100}%`);
-        inner.style.setProperty("--mouse-y", `${(y / rect.height) * 100}%`);
+    const { clientX, clientY, currentTarget } = e;
+    if (pointerFrame.current !== null) cancelAnimationFrame(pointerFrame.current);
+    pointerFrame.current = requestAnimationFrame(() => {
+      xTo.current?.(clientX);
+      yTo.current?.(clientY - 20);
+      if (!prefersReducedMotion) {
+        const rect = currentTarget.getBoundingClientRect();
+        const inner = currentTarget.querySelector(".project") as HTMLElement;
+        if (inner) {
+          inner.style.setProperty("--mouse-x", `${((clientX - rect.left) / rect.width) * 100}%`);
+          inner.style.setProperty("--mouse-y", `${((clientY - rect.top) / rect.height) * 100}%`);
+        }
       }
-    }
+      pointerFrame.current = null;
+    });
   };
+
+  useEffect(() => () => {
+    if (pointerFrame.current !== null) cancelAnimationFrame(pointerFrame.current);
+  }, []);
 
   const trackProjectClick = (title: string, link?: string, isSecret = false) => {
     void trackEvent("project_click", {
@@ -231,7 +216,7 @@ export default function Home() {
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
 
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       ScrollTrigger.normalizeScroll(true);
       ScrollTrigger.config({ ignoreMobileResize: true });
       gsap.set(".reveal-text", { y: 50, opacity: 0 });
@@ -303,7 +288,7 @@ export default function Home() {
               const curtain = container.querySelector(".reveal-curtain");
               const img = container.querySelector("img");
 
-              let tl = gsap.timeline({
+              const tl = gsap.timeline({
                 scrollTrigger: { trigger: container, start: "top 75%" },
               });
 
@@ -513,7 +498,7 @@ export default function Home() {
               Creativity.
             </h2>
             <p className="reveal-text">
-              I am a full-stack developer engineering high-performance web applications. During my tenure at Zorvyn FinTech Pvt. Ltd., I drove frontend analysis on platforms including MutaCryptor, and I recently executed a rigorous three-month development sprint at Zaalima Development Pvt. Ltd. I architect solutions that scale and solve complex operational bottlenecks.
+             I'm Swayam Purwar, a Full-Stack Developer driven by curiosity, creativity, and a passion for technology. I transform ideas into meaningful digital experiences by combining modern design with thoughtful engineering. My interests span software development, artificial intelligence, and emerging technologies. I strive to build applications that are intuitive, scalable, and visually refined. I believe continuous learning, experimentation, and attention to detail are the foundations of great software. For me, coding is more than a skill; it's a way to turn imagination into reality.
             </p>
             <Link
               href="/about"

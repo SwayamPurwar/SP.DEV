@@ -11,7 +11,7 @@ export default function InstagramCaseStudy() {
   const containerRef = useRef(null);
 
   useLayoutEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       // Top Back Button Animation
       gsap.fromTo(
         ".cs-top-back",

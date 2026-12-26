@@ -3,14 +3,6 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import Lenis from "lenis"; // Added Lenis import
-
-// Modules
-import { initAudio } from "@/utils/audio-system";
-import { initAnimations } from "@/utils/animations";
-import { initUtils } from "@/utils/utils";
-import { initEasterEggs } from "@/utils/easter-eggs";
-import { initTerminal } from "@/utils/terminal";
 
 export default function ClientLayoutWrapper({
   children,
@@ -19,75 +11,42 @@ export default function ClientLayoutWrapper({
 }) {
   const pathname = usePathname();
 
-  // --- LENIS INITIALIZATION ---
-  useEffect(() => {
-    const lenis = new Lenis({
-      autoRaf: true, 
-      duration: 1.2, 
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), 
-    });
-
-    // Attach to window so your route change "scrollTo" logic can access it
-    (window as any).lenis = lenis;
-
-    return () => {
-      lenis.destroy();
-    };
-  }, []);
-  // ----------------------------
-
   // Run global initializations on mount
   useEffect(() => {
-    initAudio();
-    const cleanupAnimations = initAnimations();
-    const cleanupUtils = initUtils();
-    const cleanupEasterEggs = initEasterEggs();
+    let disposed = false;
+    let cleanupAnimations: (() => void) | undefined;
+    let cleanupUtils: (() => void) | undefined;
+    let cleanupEasterEggs: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    // Timer ensures the DOM is fully painted before the terminal script searches for it
-    const timer = setTimeout(() => {
-      initTerminal();
-    }, 100);
+    const initializeEnhancements = async () => {
+      const [audio, animations, utils, easterEggs, terminal] = await Promise.all([
+        import("@/utils/audio-system"),
+        import("@/utils/animations"),
+        import("@/utils/utils"),
+        import("@/utils/easter-eggs"),
+        import("@/utils/terminal"),
+      ]);
+      if (disposed) return;
+
+      audio.initAudio();
+      cleanupAnimations = animations.initAnimations();
+      cleanupUtils = utils.initUtils();
+      cleanupEasterEggs = easterEggs.initEasterEggs();
+      timer = setTimeout(() => terminal.initTerminal(), 100);
+    };
+
+    void initializeEnhancements();
 
     return () => {
-      clearTimeout(timer);
-      if (typeof cleanupAnimations === "function") cleanupAnimations();
-      if (typeof cleanupUtils === "function") cleanupUtils();
-      if (typeof cleanupEasterEggs === "function") cleanupEasterEggs();
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      cleanupAnimations?.();
+      cleanupUtils?.();
+      cleanupEasterEggs?.();
     };
   }, []);
 
-  // Prevent Zoom
-  useEffect(() => {
-    const handleTouchStart = (e: TouchEvent) => {
-      if (e.touches.length > 1) {
-        e.preventDefault();
-      }
-    };
-
-    let lastTouchTime = 0;
-    const handleDoubleTap = (e: TouchEvent) => {
-      const now = Date.now();
-      if (now - lastTouchTime < 300) {
-        e.preventDefault();
-      }
-      lastTouchTime = now;
-    };
-
-    const handleGestureStart = (e: Event) => {
-      e.preventDefault();
-    };
-
-    document.addEventListener("touchstart", handleTouchStart, { passive: false });
-    document.addEventListener("touchstart", handleDoubleTap, { passive: false });
-    document.addEventListener("gesturestart", handleGestureStart, { passive: false });
-
-    return () => {
-      document.removeEventListener("touchstart", handleTouchStart);
-      document.removeEventListener("touchstart", handleDoubleTap);
-      document.removeEventListener("gesturestart", handleGestureStart);
-    };
-  }, []);
-  
   // SCROLL TO TOP AUTOMATICALLY WHEN ROUTE CHANGES
   useEffect(() => {
     const forceScrollToTop = () => {
@@ -95,9 +54,7 @@ export default function ClientLayoutWrapper({
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
 
-      if (typeof window !== "undefined" && (window as any).lenis) {
-        (window as any).lenis.scrollTo(0, { immediate: true });
-      }
+      window.__spDevLenis?.scrollTo(0, { immediate: true });
     };
 
     forceScrollToTop();
@@ -134,7 +91,7 @@ export default function ClientLayoutWrapper({
       <div id="cursor" aria-hidden="true"></div>
 
       {/* GOD MODE TERMINAL */}
-      <div id="cmd-terminal" aria-hidden="true" inert={true as any}>
+      <div id="cmd-terminal" aria-hidden="true" inert>
         <div className="cmd-header">
           <span>SWAYAM.OS [VERSION 1.0.0]</span>
           <span>ADMIN ACCESS: GRANTED</span>

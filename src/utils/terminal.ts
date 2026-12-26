@@ -1,16 +1,13 @@
 import { sfx } from "./audio-system";
 import { toggleMatrix, toggleBlackout, initGravity } from "./easter-eggs";
-import gsap from "gsap";
 
 // --- Firebase Imports ---
-import { db } from "./firebase";
-import { ref, push, onChildAdded, onValue, onDisconnect, set, serverTimestamp, query, limitToLast } from "firebase/database";
 
 // TS global definition
 declare global {
   interface Window {
     __TERMINAL_INITIALIZED__?: boolean;
-    confetti?: any;
+    confetti?: unknown;
   }
 }
 
@@ -28,12 +25,12 @@ export function initTerminal() {
   let isVimMode = false; 
 
   // --- Multiplayer State Variables ---
-  const userId = "guest_" + Math.random().toString(36).substring(2, 6);
   let onlineCount = 1;
   let isNetworkInitialized = false;
+  const seenMessageIds = new Set<string>();
 
   // --- History Variables ---
-  let commandHistory: string[] = JSON.parse(localStorage.getItem("swayam_term_history") || "[]");
+  const commandHistory: string[] = JSON.parse(localStorage.getItem("swayam_term_history") || "[]");
   let historyIndex = -1;
   
   if (!terminal || !cmdInput || !cmdOutput) return;
@@ -56,37 +53,31 @@ export function initTerminal() {
     if (isNetworkInitialized) return;
     isNetworkInitialized = true;
 
-    const presenceRef = ref(db, "presence/" + userId);
-    const connectedRef = ref(db, ".info/connected");
-    const allPresenceRef = ref(db, "presence");
-    const messagesRef = query(ref(db, "messages"), limitToLast(15));
-
-    onValue(connectedRef, (snap) => {
-      if (snap.val() === true) {
-        set(presenceRef, true);
-        onDisconnect(presenceRef).remove();
-      }
-    });
-
-    onValue(allPresenceRef, (snap) => {
-      const activeUsersData = snap.val();
-      onlineCount = activeUsersData ? Object.keys(activeUsersData).length : 1; 
-      
-      const countDisplay = document.getElementById("network-online-count");
-      if (countDisplay) countDisplay.innerText = onlineCount.toString();
-    });
-
-    let initialLoad = true;
-    onChildAdded(messagesRef, (snap) => {
-      if (initialLoad) return;
-      const msg = snap.val();
-      if (msg.sender !== userId && isTerminalOpen) {
-        printOutput(`<span style="color: #00d2ff">[Global] ${msg.sender}:</span> ${msg.text}`, true);
-        if (sfx && sfx.playHover) sfx.playHover();
-      }
-    });
-
-    setTimeout(() => { initialLoad = false; }, 1000);
+    let hasLoadedMessages = false;
+    const pollNetwork = async () => {
+      if (!isTerminalOpen) return;
+      try {
+        const response = await fetch("/api/terminal");
+        if (!response.ok) return;
+        const payload = await response.json() as { onlineCount: number; messages: Array<{ id: string; text: string }> };
+        await fetch("/api/terminal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "presence" }),
+        });
+        onlineCount = payload.onlineCount || 1;
+        const countDisplay = document.getElementById("network-online-count");
+        if (countDisplay) countDisplay.innerText = onlineCount.toString();
+        for (const message of payload.messages) {
+          if (seenMessageIds.has(message.id)) continue;
+          seenMessageIds.add(message.id);
+          if (hasLoadedMessages) printGlobalMessage("Guest", message.text);
+        }
+        hasLoadedMessages = true;
+      } catch { /* Terminal networking is optional. */ }
+    };
+    void pollNetwork();
+    window.setInterval(() => void pollNetwork(), 15_000);
   }
 
  function toggleTerminal() {
@@ -131,14 +122,19 @@ export function initTerminal() {
     cmdOutput!.appendChild(line);
   }
 
-  function speak(text: string) {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 1.05; 
-      utterance.pitch = 0.9; 
-      window.speechSynthesis.speak(utterance);
-    }
+  function printGlobalMessage(sender: string, text: string) {
+    const line = document.createElement("div");
+    const label = document.createElement("span");
+    label.style.color = "#00d2ff";
+    label.textContent = `[Global] ${sender}: `;
+    line.append(label, document.createTextNode(text));
+    cmdOutput!.appendChild(line);
+    if (sfx?.playHover) sfx.playHover();
+  }
+
+  function navigateTo(path: string) {
+    window.history.pushState({}, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
   }
 
   cmdInput.addEventListener("keydown", (e) => {
@@ -230,13 +226,13 @@ export function initTerminal() {
       case "cd":
       case "goto":
         if (arg === ".." || arg === "home" || arg === "~") {
-          window.location.href = "/";
+          navigateTo("/");
           printOutput("Navigating to /...");
         } else if (arg === "about" || arg === "contact" || arg === "resume") {
-          window.location.href = `/${arg}`;
+          navigateTo(`/${arg}`);
           printOutput(`Navigating to /${arg}...`);
         } else if (arg === "work") {
-          window.location.href = "/#work";
+          navigateTo("/#work");
           printOutput("Navigating to /#work...");
         } else {
           printOutput(`bash: cd: ${arg}: No such directory`);
@@ -286,15 +282,19 @@ export function initTerminal() {
       default:
         if (cmdText.trim() === "") break;
 
-        push(ref(db, "messages"), {
-          text: cmdText, 
-          sender: userId,
-          timestamp: serverTimestamp(),
+        fetch("/api/terminal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "message", text: cmdText }),
+        }).then(async (response) => {
+          if (!response.ok) throw new Error("Network offline");
+          const payload = await response.json() as { id?: string };
+          if (payload.id) seenMessageIds.add(payload.id);
         }).catch(() => {
           printOutput(`<span style="color:#ff3b30">Network offline. Message failed.</span>`, true);
         });
 
-        printOutput(`<span style="color: #00d2ff">[Global] You:</span> ${cmdText}`, true);
+        printGlobalMessage("You", cmdText);
         break;
     }
   }

@@ -5,6 +5,8 @@ import gsap from "gsap";
 
 import ProjectsFooter from "@/components/ProjectsFooter";
 
+const ORDER_BOOK_VOLUMES = [75, 212, 349, 486, 198, 335, 472, 184];
+
 export default function SwayamCapital() {
   const [price, setPrice] = useState(22450.0);
   const [toast, setToast] = useState(false);
@@ -23,7 +25,7 @@ export default function SwayamCapital() {
   };
 
   useEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       gsap.from(".p-title", {
         y: 50,
         opacity: 0,
@@ -60,7 +62,7 @@ export default function SwayamCapital() {
 
     let cw: number, ch: number, bw: number, bh: number, animationReq: number;
     let candles: { open: number; close: number; high: number; low: number; x: number }[] = [];
-    let currentPrice = 22450;
+    const currentPrice = 22450;
 
     const resize = () => {
       cw = canvas.width = canvas.parentElement!.clientWidth;
@@ -259,7 +261,7 @@ export default function SwayamCapital() {
                             {(22450 + i * 0.5).toFixed(2)}
                           </span>
                           <span className="vol">
-                            {Math.floor(Math.random() * 500)}
+                            {ORDER_BOOK_VOLUMES[i - 1]}
                           </span>
                         </div>
                       ))}
@@ -269,7 +271,7 @@ export default function SwayamCapital() {
                             {(22450 - i * 0.5).toFixed(2)}
                           </span>
                           <span className="vol">
-                            {Math.floor(Math.random() * 500)}
+                            {ORDER_BOOK_VOLUMES[i + 3]}
                           </span>
                         </div>
                       ))}

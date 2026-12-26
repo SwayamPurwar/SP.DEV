@@ -13,7 +13,7 @@ export default function Instagram() {
 
   useEffect(() => {
     // FIX: Wrapped animations in GSAP context for cleanup
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       gsap.from(".p-title", {
         y: 50,
         opacity: 0,

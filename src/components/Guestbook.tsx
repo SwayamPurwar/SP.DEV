@@ -2,13 +2,19 @@
 
 import { useState, useEffect, useRef } from "react";
 import gsap from "gsap";
-import { getDatabase, ref, onValue, off, push, serverTimestamp } from "firebase/database";
 
 interface LogEntry {
   id: string;
   name: string;
   message: string;
   timestamp: string;
+}
+
+function sameLogs(left: LogEntry[], right: LogEntry[]): boolean {
+  return left.length === right.length && left.every((entry, index) => {
+    const next = right[index];
+    return entry.id === next.id && entry.name === next.name && entry.message === next.message && entry.timestamp === next.timestamp;
+  });
 }
 
 export default function Guestbook() {
@@ -22,23 +28,27 @@ export default function Guestbook() {
 
   // 1. REAL-TIME LISTENER
   useEffect(() => {
-    const db = getDatabase();
-    const guestbookRef = ref(db, "guestbook");
-
-    const unsubscribe = onValue(guestbookRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        const messages = Object.entries(data).map(([id, value]) => ({
-          id,
-          ...(value as any),
-        }));
-        // Sort newest first
-        messages.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-        setLogs(messages);
+    const controller = new AbortController();
+    const loadMessages = async () => {
+      try {
+        const response = await fetch("/api/guestbook", { signal: controller.signal });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { messages?: LogEntry[] };
+        const nextLogs = payload.messages ?? [];
+        setLogs((current) => sameLogs(current, nextLogs) ? current : nextLogs);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Unable to load guestbook", error);
+        }
       }
-    });
+    };
 
-    return () => off(guestbookRef);
+    void loadMessages();
+    const interval = window.setInterval(() => void loadMessages(), 15_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
   }, []);
 
   // 2. STAGGERED ANIMATION
@@ -63,21 +73,19 @@ export default function Guestbook() {
     await new Promise((r) => setTimeout(r, 800));
     setStatusText("[ ENCRYPTING PAYLOAD... ]");
     
-    const db = getDatabase();
-    const guestbookRef = ref(db, "guestbook");
-
     try {
-      await push(guestbookRef, {
-        name: name.trim().substring(0, 50),
-        message: message.trim().substring(0, 500),
-        timestamp: new Date().toISOString(),
+      const response = await fetch("/api/guestbook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, message }),
       });
+      if (!response.ok) throw new Error("Guestbook submission failed");
 
       setStatusText("[ TRANSMISSION SUCCESSFUL ]");
       setName("");
       setMessage("");
       setTimeout(() => setStatusText("LEAVE A TRACE ON THE SERVER."), 2000);
-    } catch (err) {
+    } catch {
       setStatusText("[ ERROR: TRANSMISSION FAILED ]");
     }
     

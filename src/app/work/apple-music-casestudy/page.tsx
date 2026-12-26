@@ -11,7 +11,7 @@ export default function AppleMusicCaseStudy() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       // Top Back Button Animation
       gsap.fromTo(
         ".cs-top-back",

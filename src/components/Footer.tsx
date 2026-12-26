@@ -4,13 +4,6 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import LiveClock from "./LiveClock";
 
-const WORK_PROJECT_JUMPS = [
-  { label: "Apple Music", href: "/work/apple-music" },
-  { label: "Instagram", href: "/work/instagram" },
-  { label: "Swayam Capital", href: "/work/swayam-capital" },
-  { label: "RepoSage Prime", href: "/work/reposage-prime-aisaas" },
-];
-
 export default function Footer() {
   const pathname = usePathname() || "/";
   const isWorkRootPage = pathname === "/work";

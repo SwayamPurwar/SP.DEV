@@ -79,7 +79,7 @@ export default function AiSaas() {
   }, []);
 
   useLayoutEffect(() => {
-    let ctx = gsap.context(() => {
+    const ctx = gsap.context(() => {
       gsap.fromTo(
         ".system-tag",
         { opacity: 0, x: -20 },
@@ -336,7 +336,7 @@ export default function AiSaas() {
                   title: "Synthesis",
                   desc: "Deep context grounding and logic generation powered by Llama 3.3 70B.",
                 },
-              ].map((item, index) => (
+              ].map((item) => (
                 <div
                   key={item.step}
                   className="pipeline-step mouse-hover"

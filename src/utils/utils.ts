@@ -27,9 +27,6 @@ export function initUtils() {
   let xTo: gsap.QuickToFunc, yTo: gsap.QuickToFunc;
 
   const handleMouseMoveCursor = (e: MouseEvent) => {
-    const target = e.target as HTMLElement;
-    const isTerminal = target.closest("#cmd-terminal");
-    
     if (cursor) {
         cursor.style.opacity = "1";
     }

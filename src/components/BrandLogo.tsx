@@ -18,7 +18,8 @@ export default function BrandLogo({ className, variant }: BrandLogoProps) {
 	const resolvedVariant = variant || ACTIVE_LOGO_VARIANT;
 
 	useEffect(() => {
-		if (!containerRef.current) return;
+		const container = containerRef.current;
+		if (!container) return;
 
 		const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -30,7 +31,7 @@ export default function BrandLogo({ className, variant }: BrandLogoProps) {
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 		renderer.setSize(64, 64);
 		renderer.outputColorSpace = THREE.SRGBColorSpace;
-		containerRef.current.appendChild(renderer.domElement);
+		container.appendChild(renderer.domElement);
 
 		const ambient = new THREE.AmbientLight(0xffffff, 0.8);
 		scene.add(ambient);
@@ -179,13 +180,13 @@ export default function BrandLogo({ className, variant }: BrandLogoProps) {
 			group.position.y = 0;
 		};
 
-		containerRef.current.addEventListener("mouseenter", onEnter);
-		containerRef.current.addEventListener("mouseleave", onLeave);
+		container.addEventListener("mouseenter", onEnter);
+		container.addEventListener("mouseleave", onLeave);
 
 		return () => {
 			cancelAnimationFrame(raf);
-			containerRef.current?.removeEventListener("mouseenter", onEnter);
-			containerRef.current?.removeEventListener("mouseleave", onLeave);
+			container.removeEventListener("mouseenter", onEnter);
+			container.removeEventListener("mouseleave", onLeave);
 
 			group.traverse((obj) => {
 				if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {

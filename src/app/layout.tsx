@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css"; 
 import { createPageMetadata } from "@/utils/seo";
 
@@ -79,8 +81,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,     // <-- ADD THIS: Prevents zooming in/out
-  userScalable: false, // <-- ADD THIS: Disables pinch-to-zoom entirely
   viewportFit: "cover",
 };
 
@@ -122,6 +122,8 @@ export default function RootLayout({
           {children} 
           <Footer />
         </ClientLayoutWrapper>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

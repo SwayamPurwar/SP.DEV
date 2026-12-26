@@ -7,18 +7,25 @@ export default function ThreeHero() {
   const mountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!mountRef.current) return;
+    const mount = mountRef.current;
+    if (!mount) return;
+
+    const lowPowerDevice =
+      window.matchMedia("(max-width: 768px), (prefers-reduced-motion: reduce)").matches ||
+      (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+      ("deviceMemory" in navigator && (navigator as Navigator & { deviceMemory?: number }).deviceMemory! <= 4);
+    if (lowPowerDevice) return;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: "low-power" });
     
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    mountRef.current.appendChild(renderer.domElement);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    mount.appendChild(renderer.domElement);
 
     const geometry = new THREE.BufferGeometry();
-    const particlesCount = 1500;
+    const particlesCount = 700;
     const posArray = new Float32Array(particlesCount * 3);
     
     for(let i = 0; i < particlesCount * 3; i++) {
@@ -47,10 +54,13 @@ export default function ThreeHero() {
     window.addEventListener('mousemove', handleMouseMove);
 
     let isVisible = true;
+    let isRunning = false;
     const observer = new IntersectionObserver(([entry]) => {
       isVisible = entry.isIntersecting;
+      if (isVisible) startAnimation();
+      else stopAnimation();
     });
-    observer.observe(mountRef.current);
+    observer.observe(mount);
 
     const startTime = performance.now();
     let animationFrameId: number;
@@ -58,9 +68,12 @@ export default function ThreeHero() {
     // INNOVATION: Declare target vectors OUTSIDE the loop to prevent memory leaks
     const targetRotation = new THREE.Vector2();
 
-    const animate = () => {
+    let lastRender = 0;
+    const animate = (now: number) => {
+        if (!isRunning) return;
         animationFrameId = requestAnimationFrame(animate);
-        if (!isVisible) return; 
+        if (!isVisible || now - lastRender < 33) return;
+        lastRender = now;
 
         const elapsedTime = (performance.now() - startTime) * 0.001;
         particlesMesh.rotation.y = elapsedTime * 0.05;
@@ -76,7 +89,17 @@ export default function ThreeHero() {
         renderer.render(scene, camera);
     };
 
-    animate();
+    const startAnimation = () => {
+      if (isRunning) return;
+      isRunning = true;
+      animationFrameId = requestAnimationFrame(animate);
+    };
+    const stopAnimation = () => {
+      isRunning = false;
+      cancelAnimationFrame(animationFrameId);
+    };
+
+    startAnimation();
 
     const handleResize = () => {
         camera.aspect = window.innerWidth / window.innerHeight;
@@ -89,8 +112,8 @@ export default function ThreeHero() {
         observer.disconnect();
         window.removeEventListener('mousemove', handleMouseMove);
         window.removeEventListener('resize', handleResize);
-        cancelAnimationFrame(animationFrameId);
-        if (mountRef.current) mountRef.current.removeChild(renderer.domElement);
+        stopAnimation();
+        mount.removeChild(renderer.domElement);
         geometry.dispose();
         material.dispose();
         renderer.dispose();

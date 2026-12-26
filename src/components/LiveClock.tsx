@@ -2,16 +2,19 @@
 import { useState, useEffect } from "react";
 
 export default function LiveClock() {
-  const [time, setTime] = useState(new Date());
-  const [mounted, setMounted] = useState(false);
+  const [time, setTime] = useState<Date | null>(null);
 
   useEffect(() => {
-    setMounted(true);
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
+    const updateTime = () => setTime(new Date());
+    const initialTimer = window.setTimeout(updateTime, 0);
+    const timer = window.setInterval(updateTime, 1000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
   }, []);
 
-  if (!mounted) return <>--:--:-- IST</>;
+  if (!time) return <>--:--:-- IST</>;
 
   return (
     <>
