@@ -5,6 +5,8 @@ node_modules/
 
 # 🧪 Testing
 coverage/
+test-results/
+playwright-report/
 
 # 🏗 Build outputs
 build/
@@ -40,6 +42,7 @@ Thumbs.db
 # ⚡ Cache
 .cache/
 .eslintcache
+*.tsbuildinfo
 
 # 📦 Package manager files (optional)
 # Uncomment if needed
@@ -49,3 +52,4 @@ Thumbs.db
 
 # 🚀 Misc
 *.log
+AGENTS.md

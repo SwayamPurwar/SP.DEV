@@ -1,8 +1,8 @@
 # Swayam Purwar — Developer Portfolio (SP.DEV)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Next.js-16.2-black?style=for-the-badge&logo=nextdotjs" alt="Next.js" />
-  <img src="https://img.shields.io/badge/React-19.2-blue?style=for-the-badge&logo=react" alt="React 19" />
+  <img src="https://img.shields.io/badge/Next.js-16.5-black?style=for-the-badge&logo=nextdotjs" alt="Next.js" />
+  <img src="https://img.shields.io/badge/React-19.3-blue?style=for-the-badge&logo=react" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-Strict_Mode-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript Strict" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=for-the-badge&logo=tailwindcss" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/GSAP-88CE02?style=for-the-badge&logo=greensock" alt="GSAP" />
@@ -75,7 +75,7 @@ SP.DEV/
 
 ### Prerequisites
 
-- Node.js (v18 or higher recommended)
+- Node.js 20.9 or later
 - npm, yarn, or pnpm
 
 ### Installation
@@ -107,6 +107,23 @@ npm run dev
 ```bash
 npm run build
 ```
+
+6. **Run the test suites:**
+
+```bash
+npm test
+npm run test:e2e
+```
+
+### Firebase Realtime Database indexes
+
+`database.rules.json` keeps the Realtime Database private to the server and adds indexes for messages, presence, guestbook entries, analytics events, and rate limits. Deploy it to the Firebase project after reviewing the rule change:
+
+```bash
+npx firebase-tools deploy --only database
+```
+
+The application accesses the database through Firebase Admin, which is not restricted by these client-facing rules.
 
 ### 💡 Key Configurations
 

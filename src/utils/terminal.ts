@@ -122,6 +122,15 @@ export function initTerminal() {
     cmdOutput!.appendChild(line);
   }
 
+  function printPrefixedOutput(labelText: string, text: string, color: string) {
+    const line = document.createElement("div");
+    const label = document.createElement("span");
+    label.style.color = color;
+    label.textContent = labelText;
+    line.append(label, document.createTextNode(text));
+    cmdOutput!.appendChild(line);
+  }
+
   function printGlobalMessage(sender: string, text: string) {
     const line = document.createElement("div");
     const label = document.createElement("span");
@@ -172,10 +181,10 @@ export function initTerminal() {
       historyIndex = -1; 
 
       if (isVimMode) {
-        printOutput(`<span style="color: #ccc">~ ${input}</span>`, true);
+        printPrefixedOutput("~ ", input, "#ccc");
         handleVimMode(input);
       } else if (isAiMode) {
-        printOutput(`<span style="color: #fff">You:</span> ${input}`, true);
+        printPrefixedOutput("You: ", input, "#fff");
         processAiQuery(input);
       } else {
         const action = input.toLowerCase().split(" ")[0];
@@ -324,12 +333,16 @@ export function initTerminal() {
       if (loadingElement && loadingElement.parentElement) loadingElement.parentElement.remove();
 
       const line = document.createElement("div");
-      line.innerHTML = `<span style="color: #0f0">S.A.M. ></span> `;
+      const label = document.createElement("span");
+      label.style.color = "#0f0";
+      label.textContent = "S.A.M. > ";
+      const responseText = document.createTextNode("");
+      line.append(label, responseText);
       cmdOutput!.appendChild(line);
 
       let i = 0;
       const typeInterval = setInterval(() => {
-        line.innerHTML += response.charAt(i);
+        responseText.data += response.charAt(i);
         cmdOutput!.scrollTop = cmdOutput!.scrollHeight;
         i++;
         if (i >= response.length) {

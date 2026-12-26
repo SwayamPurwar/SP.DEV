@@ -81,7 +81,11 @@ export default function Guestbook() {
       });
       if (!response.ok) throw new Error("Guestbook submission failed");
 
+      const payload = (await response.json()) as { entry?: LogEntry };
+      if (!payload.entry) throw new Error("Guestbook response was incomplete");
+
       setStatusText("[ TRANSMISSION SUCCESSFUL ]");
+      setLogs((current) => [payload.entry!, ...current.filter((entry) => entry.id !== payload.entry!.id)]);
       setName("");
       setMessage("");
       setTimeout(() => setStatusText("LEAVE A TRACE ON THE SERVER."), 2000);
@@ -103,19 +107,19 @@ export default function Guestbook() {
           <h3 style={{ fontSize: "clamp(2rem, 4vw, 3rem)", color: "white", fontFamily: "var(--font-display)", margin: 0, lineHeight: 1.1, letterSpacing: "-0.02em" }}>
             Leave a Trace.
           </h3>
-          <p id="status-text" style={{ color: "var(--accent)", fontFamily: "var(--font-code)", marginTop: "0.8rem", fontSize: "0.9rem", letterSpacing: "1px" }}>
+          <p id="status-text" aria-live="polite" style={{ color: "var(--accent)", fontFamily: "var(--font-code)", marginTop: "0.8rem", fontSize: "0.9rem", letterSpacing: "1px" }}>
             {statusText}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column" }}>
           <div className="lux-input-group">
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} required placeholder=" " className="lux-input mouse-hover" maxLength={50} />
-            <label className="lux-label">Your Alias</label>
+            <input id="guestbook-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required placeholder=" " className="lux-input mouse-hover" maxLength={50} aria-describedby="status-text" />
+            <label htmlFor="guestbook-name" className="lux-label">Your Alias</label>
           </div>
           <div className="lux-input-group">
-            <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} required placeholder=" " className="lux-input mouse-hover" maxLength={500} style={{ resize: "vertical" }}></textarea>
-            <label className="lux-label">Transmission Payload</label>
+            <textarea id="guestbook-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={4} required placeholder=" " className="lux-input mouse-hover" maxLength={500} style={{ resize: "vertical" }} aria-describedby="status-text"></textarea>
+            <label htmlFor="guestbook-message" className="lux-label">Transmission Payload</label>
           </div>
           <button type="submit" className="lux-submit-btn mouse-hover" disabled={isSubmitting}>
             {isSubmitting ? "TRANSMITTING..." : "EXECUTE"}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAnalyticsSessionValid } from "@/utils/analytics-auth";
 import { getServerDatabase } from "@/utils/firebase-server";
 
 type StoredEvent = {
@@ -32,13 +33,7 @@ type SummaryAccumulator = {
 };
 
 function isAuthorized(request: NextRequest): boolean {
-  const configuredKey = process.env.ANALYTICS_DASHBOARD_KEY;
-  if (!configuredKey) {
-    return false;
-  }
-
-  const incomingKey = request.headers.get("x-dashboard-key") || "";
-  return incomingKey === configuredKey;
+  return isAnalyticsSessionValid(request);
 }
 
 function toSafeEvent(input: unknown): StoredEvent | null {

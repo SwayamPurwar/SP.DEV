@@ -59,14 +59,6 @@ function calculateDistanceKm(userLat: number, userLon: number): number {
   return Math.round(R * c);
 }
 
-type GeoData = {
-  city?: string;
-  ip?: string;
-  latitude?: string | number;
-  longitude?: string | number;
-  error?: boolean;
-};
-
 type DeviceDetails = {
   type: string;
   browser: string;
@@ -126,15 +118,15 @@ function getDeviceDetails(): DeviceDetails {
 }
 
 export default function Resume() {
-  const [clientCity, setClientCity] = useState("Scanning...");
-  const [clientIp, setClientIp] = useState("***.***.*.*");
+  const [clientCity] = useState("Private");
+  const [clientIp] = useState("Not collected");
   const [clientTime, setClientTime] = useState("--:--");
   const [hostTime, setHostTime] = useState("--:--");
-  const [distance, setDistance] = useState("Calculating...");
-  const [ping, setPing] = useState("0 ms");
+  const [distance, setDistance] = useState("Not shared");
+  const [ping, setPing] = useState("N/A");
   const [os, setOs] = useState("macOS");
   const [device, setDevice] = useState<DeviceDetails | null>(null);
-  const [locationStatus, setLocationStatus] = useState("Approximate location");
+  const [locationStatus, setLocationStatus] = useState("Location not shared");
   const [isDeviceDetailsOpen, setIsDeviceDetailsOpen] = useState(false);
 
   // Mouse tracking for card glow
@@ -161,72 +153,14 @@ export default function Resume() {
 
   // Telemetry & Clock Logic
   useEffect(() => {
-    let isMounted = true;
     const detectedOS = getAccurateOS();
-
-    const isLocal =
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1" ||
-      window.location.hostname.startsWith("192.168.");
-
-    const fetchGeoData = async () => {
-      try {
-        setOs(detectedOS);
-        setDevice(getDeviceDetails());
-        // Fallback-friendly IP geolocation
-        const res = await fetch("https://ipapi.co/json/");
-        let data: GeoData | null = res.ok ? (await res.json() as GeoData) : null;
-
-        if (!data || data.error || !data.latitude) {
-          const fallback = await fetch("https://ipwho.is/");
-          data = await fallback.json() as GeoData;
-        }
-
-        if (!isMounted) return;
-
-        setClientCity(data.city || (isLocal ? "Pune" : "Unknown"));
-        setClientIp(
-          data.ip
-            ? data.ip
-                .split(".")
-                .map((p: string, i: number) => (i > 1 ? "***" : p))
-                .join(".")
-            : "Hidden"
-        );
-
-        const lat = Number(data.latitude);
-        const lon = Number(data.longitude);
-
-        if (!isNaN(lat) && !isNaN(lon)) {
-          const dist = calculateDistanceKm(lat, lon);
-          if (dist <= 15 || isLocal) {
-            setDistance("Local (< 15 km)");
-            setPing("8 ms");
-          } else {
-            setDistance(`${dist.toLocaleString()} km`);
-            setPing(`${Math.round(dist / 500 + 12)} ms`);
-          }
-        } else if (isLocal) {
-          setDistance("Local (< 15 km)");
-          setPing("5 ms");
-        } else {
-          setDistance("Unknown");
-          setPing("N/A");
-        }
-      } catch {
-        if (!isMounted) return;
-        setClientCity(isLocal ? "Pune" : "Stealth Mode");
-        setClientIp(isLocal ? "127.0.0.1" : "Hidden");
-        setDistance(isLocal ? "Local (< 15 km)" : "Unknown");
-        setPing(isLocal ? "5 ms" : "N/A");
-      }
-    };
-
-    fetchGeoData();
+    const setupFrame = window.requestAnimationFrame(() => {
+      setOs(detectedOS);
+      setDevice(getDeviceDetails());
+    });
 
     // Clock update function with immediate tick
     const updateTime = () => {
-      if (!isMounted) return;
       const now = new Date();
       setHostTime(
         now.toLocaleTimeString("en-US", {
@@ -251,7 +185,7 @@ export default function Resume() {
     const timer = setInterval(updateTime, 1000);
 
     return () => {
-      isMounted = false;
+      window.cancelAnimationFrame(setupFrame);
       clearInterval(timer);
     };
   }, []);
@@ -421,7 +355,10 @@ export default function Resume() {
                 <span className="stat-label">Location</span>
                 <span className="stat-value">{locationStatus}</span>
               </div>
-              <button type="button" className="telemetry-location-button" onClick={sharePreciseLocation}>
+              <p id="telemetry-location-note" className="telemetry-location-note">
+                Location stays in your browser and is used only to calculate distance.
+              </p>
+              <button type="button" className="telemetry-location-button" onClick={sharePreciseLocation} aria-describedby="telemetry-location-note">
                 Share precise location
               </button>
               <details

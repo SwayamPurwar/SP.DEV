@@ -228,7 +228,7 @@ export default function WorkPage() {
             gsap.to(previewRef.current, {
               opacity: 1,
               scale: 1,
-              filter: isSecret ? "blur(18px) contrast(140%) grayscale(80%)" : "blur(0px) contrast(100%) grayscale(0%)",
+              filter: isSecret ? "blur(4px) contrast(115%) grayscale(35%)" : "blur(0px) contrast(100%) grayscale(0%)",
               duration: 0.4,
               ease: "power3.out",
               overwrite: "auto"
@@ -298,7 +298,7 @@ export default function WorkPage() {
       opacity: 1,
       scale: 1,
       filter: isSecret
-        ? "blur(18px) contrast(140%) grayscale(80%)"
+        ? "blur(4px) contrast(115%) grayscale(35%)"
         : "blur(0px) contrast(100%) grayscale(0%)",
       duration: 0.45,
       ease: "power3.out",

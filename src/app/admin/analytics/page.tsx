@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type SummaryResponse = {
@@ -62,8 +62,29 @@ export default function AnalyticsAdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [activeEventFilter, setActiveEventFilter] = useState<string>("all");
   const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      try {
+        const response = await fetch("/api/analytics/session");
+        if (!response.ok) return;
+        const payload = (await response.json()) as { authenticated?: boolean };
+        if (!cancelled && payload.authenticated) setIsAuthenticated(true);
+      } catch {
+        // The dashboard remains on its sign-in screen when session restoration fails.
+      }
+    };
+
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const sortedEventCounts = useMemo(() => {
     if (!summary) return [] as Array<[string, number]>;
@@ -81,34 +102,73 @@ export default function AnalyticsAdminPage() {
     return summary.recentEvents.filter((event) => event.event === activeEventFilter);
   }, [summary, activeEventFilter]);
 
+  const requestSummary = async (): Promise<SummaryResponse> => {
+    const response = await fetch("/api/analytics/summary");
+
+    if (!response.ok) {
+      const payload = (await response.json()) as { error?: string };
+      if (response.status === 401) {
+        setIsAuthenticated(false);
+      }
+      throw new Error(payload.error || "Unable to load analytics");
+    }
+
+    return response.json() as Promise<SummaryResponse>;
+  };
+
+  const updateSummary = (payload: SummaryResponse) => {
+    setSummary(payload);
+    setLastLoadedAt(Date.now());
+
+    if (activeEventFilter !== "all" && !payload.eventCounts[activeEventFilter]) {
+      setActiveEventFilter("all");
+    }
+  };
+
   const handleLoad = async (event?: FormEvent) => {
     event?.preventDefault();
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch("/api/analytics/summary", {
-        method: "GET",
-        headers: {
-          "x-dashboard-key": dashboardKey,
-        },
-      });
+      if (!isAuthenticated) {
+        const sessionResponse = await fetch("/api/analytics/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: dashboardKey }),
+        });
 
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error || "Unable to load analytics");
+        if (!sessionResponse.ok) {
+          const payload = (await sessionResponse.json()) as { error?: string };
+          throw new Error(payload.error || "Unable to authenticate");
+        }
+
+        setIsAuthenticated(true);
+        setDashboardKey("");
+        setShowKey(false);
       }
 
-      const payload = (await response.json()) as SummaryResponse;
-      setSummary(payload);
-      setLastLoadedAt(Date.now());
-
-      if (activeEventFilter !== "all" && !payload.eventCounts[activeEventFilter]) {
-        setActiveEventFilter("all");
-      }
+      updateSummary(await requestSummary());
     } catch (loadError) {
       setSummary(null);
       setError(loadError instanceof Error ? loadError.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/analytics/session", { method: "DELETE" });
+      if (!response.ok) throw new Error("Unable to end analytics session");
+      setIsAuthenticated(false);
+      setSummary(null);
+      setLastLoadedAt(null);
+      setActiveEventFilter("all");
+    } catch (logoutError) {
+      setError(logoutError instanceof Error ? logoutError.message : "Unable to end analytics session");
     } finally {
       setLoading(false);
     }
@@ -160,43 +220,46 @@ export default function AnalyticsAdminPage() {
       </section>
 
       <form onSubmit={handleLoad} style={{ ...cardStyle, display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "stretch" }}>
-        <div style={{ flex: "1 1 100%", display: "flex", gap: "0.55rem" }}>
-          <input
-            type={showKey ? "text" : "password"}
-            value={dashboardKey}
-            onChange={(e) => setDashboardKey(e.target.value)}
-            placeholder="Enter dashboard key"
-            autoComplete="off"
-            style={{
-              flex: 1,
-              background: "rgba(0,0,0,0.25)",
-              border: "1px solid rgba(255,255,255,0.2)",
-              borderRadius: "12px",
-              color: "white",
-              padding: "0.75rem 0.9rem",
-              fontFamily: "var(--font-code)",
-              minWidth: 0, // Prevents flex blowout on small screens
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => setShowKey((value) => !value)}
-            style={{
-              borderRadius: "12px",
-              border: "1px solid rgba(255,255,255,0.2)",
-              background: "rgba(255,255,255,0.06)",
-              color: "#d1d5db",
-              padding: "0.75rem 0.9rem",
-              fontFamily: "var(--font-code)",
-              cursor: "pointer",
-            }}
-          >
-            {showKey ? "Hide" : "Show"}
-          </button>
-        </div>
+        {!isAuthenticated ? (
+          <div style={{ flex: "1 1 100%", display: "flex", gap: "0.55rem" }}>
+            <input
+              type={showKey ? "text" : "password"}
+              value={dashboardKey}
+              onChange={(e) => setDashboardKey(e.target.value)}
+              placeholder="Enter dashboard key"
+              autoComplete="current-password"
+              aria-label="Dashboard key"
+              style={{
+                flex: 1,
+                background: "rgba(0,0,0,0.25)",
+                border: "1px solid rgba(255,255,255,0.2)",
+                borderRadius: "12px",
+                color: "white",
+                padding: "0.75rem 0.9rem",
+                fontFamily: "var(--font-code)",
+                minWidth: 0,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((value) => !value)}
+              style={{
+                borderRadius: "12px",
+                border: "1px solid rgba(255,255,255,0.2)",
+                background: "rgba(255,255,255,0.06)",
+                color: "#d1d5db",
+                padding: "0.75rem 0.9rem",
+                fontFamily: "var(--font-code)",
+                cursor: "pointer",
+              }}
+            >
+              {showKey ? "Hide" : "Show"}
+            </button>
+          </div>
+        ) : null}
         <button
           type="submit"
-          disabled={loading || !dashboardKey}
+          disabled={loading || (!isAuthenticated && !dashboardKey)}
           style={{
             flex: "1 1 auto",
             borderRadius: "12px",
@@ -209,12 +272,12 @@ export default function AnalyticsAdminPage() {
             minHeight: "44px", // Better mobile touch target
           }}
         >
-          {loading ? "Loading..." : "Load Analytics"}
+          {loading ? "Loading..." : isAuthenticated ? "Refresh Analytics" : "Sign in and Load"}
         </button>
-        {summary ? (
+        {isAuthenticated ? (
           <button
             type="button"
-            onClick={() => void handleLoad()}
+            onClick={() => void handleLogout()}
             disabled={loading}
             style={{
               flex: "1 1 auto",
@@ -228,7 +291,7 @@ export default function AnalyticsAdminPage() {
               minHeight: "44px", // Better mobile touch target
             }}
           >
-            Refresh
+            Sign out
           </button>
         ) : null}
       </form>
