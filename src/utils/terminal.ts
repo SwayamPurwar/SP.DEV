@@ -13,8 +13,6 @@ declare global {
 
 export function initTerminal() {
   if (typeof window === "undefined" || window.__TERMINAL_INITIALIZED__) return;
-  window.__TERMINAL_INITIALIZED__ = true;
-  
   const terminal = document.getElementById("cmd-terminal");
   const cmdInput = document.getElementById("cmd-input") as HTMLInputElement;
   const cmdOutput = document.getElementById("cmd-output");
@@ -30,10 +28,19 @@ export function initTerminal() {
   const seenMessageIds = new Set<string>();
 
   // --- History Variables ---
-  const commandHistory: string[] = JSON.parse(localStorage.getItem("swayam_term_history") || "[]");
+  let commandHistory: string[] = [];
+  try {
+    const storedHistory: unknown = JSON.parse(localStorage.getItem("swayam_term_history") || "[]");
+    if (Array.isArray(storedHistory)) {
+      commandHistory = storedHistory.filter((entry): entry is string => typeof entry === "string").slice(-50);
+    }
+  } catch {
+    // Ignore corrupt browser storage and start with an empty history.
+  }
   let historyIndex = -1;
   
   if (!terminal || !cmdInput || !cmdOutput) return;
+  window.__TERMINAL_INITIALIZED__ = true;
 
   const availableCommands = [
     "help", "ls", "cd", "pwd", "date", "history", "clear", 
@@ -114,6 +121,10 @@ export function initTerminal() {
       cmdInput.blur();
     }
   }
+
+  window.addEventListener("terminal-close", () => {
+    if (isTerminalOpen) toggleTerminal();
+  });
 
   function printOutput(text: string, isHTML = false) {
     const line = document.createElement("div");

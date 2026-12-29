@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
-import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
+import { consumeRateLimit, RateLimitUnavailableError, type RateLimitEntry } from "@/utils/rate-limit";
 
 interface ContactPayload {
   name: string;
@@ -75,14 +75,14 @@ export async function POST(request: NextRequest) {
 
   const ip = getTrustedClientIp(request);
 
-  if (await consumeRateLimit(submissionStore, "contact", ip, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)) {
-    return NextResponse.json(
-      { error: "Too many submissions. Please try again later." },
-      { status: 429 }
-    );
-  }
-
   try {
+    if (await consumeRateLimit(submissionStore, "contact", ip, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)) {
+      return NextResponse.json(
+        { error: "Too many submissions. Please try again later." },
+        { status: 429 }
+      );
+    }
+
     const body: unknown = await request.json();
 
     if (!body || typeof body !== "object") {
@@ -155,6 +155,9 @@ export async function POST(request: NextRequest) {
       { status: 200 }
     );
   } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ error: "Submission protection is temporarily unavailable." }, { status: 503 });
+    }
     console.error("Contact API Route Error:", error);
     return NextResponse.json(
       { error: "Internal Server Error" },

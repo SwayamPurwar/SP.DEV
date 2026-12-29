@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerDatabase } from "@/utils/firebase-server";
 import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
-import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
+import { consumeRateLimit, RateLimitUnavailableError, type RateLimitEntry } from "@/utils/rate-limit";
 
 type EventProps = Record<string, string | number | boolean>;
 
@@ -81,11 +81,11 @@ export async function POST(request: NextRequest) {
 
   const ip = getTrustedClientIp(request);
 
-  if (await consumeRateLimit(eventStore, "events", ip, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)) {
-    return NextResponse.json({ error: "Too many events" }, { status: 429 });
-  }
-
   try {
+    if (await consumeRateLimit(eventStore, "events", ip, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)) {
+      return NextResponse.json({ error: "Too many events" }, { status: 429 });
+    }
+
     const body: unknown = await request.json();
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
@@ -135,6 +135,9 @@ export async function POST(request: NextRequest) {
       { status: persisted ? 200 : 202 },
     );
   } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ error: "Event protection is temporarily unavailable." }, { status: 503 });
+    }
     console.error("Events API error", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

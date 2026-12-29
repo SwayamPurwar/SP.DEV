@@ -1,5 +1,12 @@
 export type RateLimitEntry = { count: number; resetAt: number };
 
+export class RateLimitUnavailableError extends Error {
+  constructor() {
+    super("A trusted client IP and shared rate-limit store are required in production.");
+    this.name = "RateLimitUnavailableError";
+  }
+}
+
 /** A bounded fallback limiter for single-process development deployments.
  * Production should use a shared edge/KV limiter when the application scales. */
 export function consumeLocalRateLimit(
@@ -51,6 +58,10 @@ export async function consumeRateLimit(
   maxRequests: number,
 ): Promise<boolean> {
   const now = Date.now();
+  if (process.env.NODE_ENV === "production" && key === "unknown") {
+    throw new RateLimitUnavailableError();
+  }
+
   try {
     const db = getServerDatabase();
     const collection = db.ref(`rate_limits/${namespace}`);
@@ -72,6 +83,9 @@ export async function consumeRateLimit(
     const entry = transaction.snapshot.val() as RateLimitEntry;
     return entry.count > maxRequests;
   } catch {
+    if (process.env.NODE_ENV === "production") {
+      throw new RateLimitUnavailableError();
+    }
     return consumeLocalRateLimit(store, key, windowMs, maxRequests);
   }
 }

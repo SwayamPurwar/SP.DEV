@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerDatabase } from "@/utils/firebase-server";
 import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
-import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
+import { consumeRateLimit, RateLimitUnavailableError, type RateLimitEntry } from "@/utils/rate-limit";
 
 type GuestbookEntry = {
   name: string;
@@ -59,11 +59,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Invalid origin" }, { status: 403 });
   }
 
-  if (await isRateLimited(req)) {
-    return NextResponse.json({ success: false, error: "Too many submissions" }, { status: 429 });
-  }
-
   try {
+    if (await isRateLimited(req)) {
+      return NextResponse.json({ success: false, error: "Too many submissions" }, { status: 429 });
+    }
+
     const body: unknown = await req.json();
     const record = body && typeof body === "object" ? body as Record<string, unknown> : null;
     const name = typeof record?.name === "string" ? record.name.trim() : "";
@@ -87,6 +87,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, entry: { id: newDocRef.key, ...newEntry } });
   } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ success: false, error: "Submission protection is temporarily unavailable." }, { status: 503 });
+    }
     console.error("Guestbook POST Error:", error);
     return NextResponse.json({ success: false, error: "Failed to post log" }, { status: 500 });
   }

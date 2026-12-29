@@ -19,7 +19,6 @@ type RecentEvent = {
   props: Record<string, string | number | boolean>;
 };
 
-const SUMMARY_EVENT_LIMIT = 1000;
 const RECENT_EVENT_LIMIT = 30;
 
 type SummaryAccumulator = {
@@ -169,7 +168,6 @@ export async function GET(request: NextRequest) {
     const snapshot = await db
       .ref("analytics/events")
       .orderByKey()
-      .limitToLast(SUMMARY_EVENT_LIMIT)
       .once("value");
 
     const records = snapshot.val() as Record<string, unknown> | null;

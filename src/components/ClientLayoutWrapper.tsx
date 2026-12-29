@@ -97,9 +97,7 @@ export default function ClientLayoutWrapper({
           <span>ADMIN ACCESS: GRANTED</span>
           <span
             id="cmd-close-mobile"
-            onClick={() =>
-              document.getElementById("cmd-terminal")?.classList.remove("active")
-            }
+            onClick={() => window.dispatchEvent(new Event("terminal-close"))}
             style={{ cursor: "pointer" }}
           >
             X

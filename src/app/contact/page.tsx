@@ -75,7 +75,7 @@ export default function Contact() {
       company: formData.get("company"),
     };
 
-    await trackEvent("contact_submit_attempt");
+    void trackEvent("contact_submit_attempt");
 
     try {
       // Calls the Next.js API route (or Vercel serverless function)
@@ -86,12 +86,12 @@ export default function Contact() {
       });
 
      if (response.ok) {
-        await trackEvent("contact_submit_success");
+        void trackEvent("contact_submit_success");
         sessionStorage.setItem("contactSubmitted", "true");
         router.push("/success");
       } else {
         const result = (await response.json()) as { error?: string };
-        await trackEvent("contact_submit_failure", { status: response.status });
+        void trackEvent("contact_submit_failure", { status: response.status });
         console.error("Server Error", result.error);
         
         // Show the specific error from the backend, or fallback to the generic one
@@ -100,7 +100,7 @@ export default function Contact() {
         setIsSending(false);
       }
     } catch (error) {
-      await trackEvent("contact_submit_failure", { status: "network" });
+      void trackEvent("contact_submit_failure", { status: "network" });
       console.error("Network Error:", error);
       alert("Network transmission failed. Please check your connection and try again.");
       setIsSending(false);

@@ -7,7 +7,7 @@ import {
   isAnalyticsSessionValid,
 } from "@/utils/analytics-auth";
 import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
-import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
+import { consumeRateLimit, RateLimitUnavailableError, type RateLimitEntry } from "@/utils/rate-limit";
 
 const attempts = new Map<string, RateLimitEntry>();
 const WINDOW_MS = 15 * 60 * 1000;
@@ -35,11 +35,11 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getTrustedClientIp(request);
-  if (await consumeRateLimit(attempts, "analytics_session", ip, WINDOW_MS, MAX_ATTEMPTS)) {
-    return NextResponse.json({ error: "Too many sign-in attempts. Please try again later." }, { status: 429 });
-  }
-
   try {
+    if (await consumeRateLimit(attempts, "analytics_session", ip, WINDOW_MS, MAX_ATTEMPTS)) {
+      return NextResponse.json({ error: "Too many sign-in attempts. Please try again later." }, { status: 429 });
+    }
+
     const body: unknown = await request.json();
     const password = body && typeof body === "object" && typeof (body as Record<string, unknown>).password === "string"
       ? (body as Record<string, string>).password
@@ -55,7 +55,10 @@ export async function POST(request: NextRequest) {
     }
 
     return withSessionCookie(NextResponse.json({ ok: true }), session);
-  } catch {
+  } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ error: "Sign-in protection is temporarily unavailable." }, { status: 503 });
+    }
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 }

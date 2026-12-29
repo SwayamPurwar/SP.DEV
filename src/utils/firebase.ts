@@ -19,10 +19,12 @@ if (typeof window !== "undefined" && !firebaseConfig.projectId) {
   );
 }
 
-// Initialize Firebase ONLY if it hasn't been initialized yet
-// And only if we actually have a config to pass it
-const app = !getApps().length && firebaseConfig.projectId 
-    ? initializeApp(firebaseConfig) 
-    : getApp();
+// Firebase is optional for client-side features. Avoid calling getApp() when
+// configuration is absent, since it throws when no default app exists.
+const app = firebaseConfig.projectId
+  ? getApps().length
+    ? getApp()
+    : initializeApp(firebaseConfig)
+  : null;
 
-export const db = getDatabase(app);
+export const db = app ? getDatabase(app) : null;

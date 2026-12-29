@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerDatabase } from "@/utils/firebase-server";
 import { getTrustedClientIp, isSameOriginRequest } from "@/utils/request-security";
-import { consumeRateLimit, type RateLimitEntry } from "@/utils/rate-limit";
+import { consumeRateLimit, RateLimitUnavailableError, type RateLimitEntry } from "@/utils/rate-limit";
 
 type TerminalMessage = { id: string; text: string; timestamp: number };
 const requests = new Map<string, RateLimitEntry>();
@@ -35,9 +35,9 @@ async function removeExpiredMessages() {
 
 export async function GET(request: NextRequest) {
   const sessionId = request.cookies.get(SESSION_COOKIE)?.value || crypto.randomUUID();
-  if (await isRateLimited(request)) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {
+    if (await isRateLimited(request)) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     const db = getServerDatabase();
     const snapshot = await db.ref("messages").orderByChild("timestamp").limitToLast(15).once("value");
     const messages = Object.entries(snapshot.val() ?? {})
@@ -61,16 +61,19 @@ export async function GET(request: NextRequest) {
       maxAge: 60 * 60 * 24,
     });
     return response;
-  } catch {
+  } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ error: "Request protection is temporarily unavailable." }, { status: 503 });
+    }
     return NextResponse.json({ error: "Terminal unavailable" }, { status: 503 });
   }
 }
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
-  if (await isRateLimited(request)) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {
+    if (await isRateLimited(request)) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     const body: unknown = await request.json();
     const record = body && typeof body === "object" ? body as Record<string, unknown> : {};
     const sessionId = request.cookies.get(SESSION_COOKIE)?.value;
@@ -89,7 +92,10 @@ export async function POST(request: NextRequest) {
     const messageRef = await db.ref("messages").push({ text, timestamp: Date.now() });
     void removeExpiredMessages().catch(() => undefined);
     return NextResponse.json({ ok: true, id: messageRef.key });
-  } catch {
+  } catch (error) {
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ error: "Request protection is temporarily unavailable." }, { status: 503 });
+    }
     return NextResponse.json({ error: "Terminal unavailable" }, { status: 503 });
   }
 }
